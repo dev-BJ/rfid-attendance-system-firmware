@@ -66,12 +66,12 @@ class CharCallbacks : public NimBLECharacteristicCallbacks
                     // ble_manager_stop(); // Important
                     // delay(500);
 
-                    wifi_manager_connect(config.ssid.c_str(), config.password.c_str());
-
                     nvs_set_string(KEY_WIFI_SSID, config.ssid.c_str());
                     nvs_set_string(KEY_WIFI_PASS, config.password.c_str());
 
                     pStatusChar->setValue(0x01);
+
+                    wifi_manager_connect(config.ssid.c_str(), config.password.c_str());
                 }
             }
         }

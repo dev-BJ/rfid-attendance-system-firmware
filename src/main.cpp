@@ -1,5 +1,5 @@
 /*
- * Smart RFID Attendance System - FUNNAB
+ * Smart RFID Attendance System - FUNAAB
  * ESP32 DevKit V1 Firmware
  * 
  * Hardware Components:
@@ -18,24 +18,6 @@
 #include <Wire.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
-
-// #include "drivers/lcd/lcd.h"
-// #include "drivers/rtc/rtc.h"
-// #include "drivers/rfid/rfid.h"
-// #include "drivers/sdcard/sdcard.h"
-// #include "drivers/buzzer/buzzer.h"
-// #include "drivers/led/led.h"
-// #include "drivers/buttons/buttons.h"
-// #include "system/wifi_manager/wifi_manager.h"
-// #include "system/ble_manager/ble_manager.h"
-// #include "system/nvs_manager/nvs_manager.h"
-// #include "system/device_id/device_id.h"
-// #include "features/attendance/attendance.h"
-// #include "features/registration/registration.h"
-// #include "features/sync/sync.h"
-// #include "utils/display_utils/display_utils.h"
-// #include "utils/error_handler/error_handler.h"
-// #include "utils/time_utils/time_utils.h"
 
 #include "lcd/lcd.h"
 #include "rtc/rtc.h"
@@ -73,6 +55,8 @@
 #define PIN_LED_RED         26
 #define PIN_BTN_MODE        2
 #define PIN_BTN_SAVE        15
+#define SIM800_RX           17 // TX on board
+#define SIM800_TX           16 // RX on board
 
 // SPI Bus Handle for sharing between RFID and SD
 SPIClass* hspi = NULL;
@@ -94,10 +78,11 @@ static void init_display(void);
 
 void setup() {
     Serial.begin(115200);
+    Serial2.begin(9600);    // Default SIM800L baud rate (9600)
     delay(1000);
     
     Serial.println(F("\n\n========================================"));
-    Serial.println(F("  Smart RFID Attendance System - FUNNAB"));
+    Serial.println(F("  Smart RFID Attendance System - FUNAAB"));
     Serial.println(F("========================================\n"));
     
     init_system();
@@ -367,7 +352,7 @@ static void init_display(void) {
     lcd_print_centered(0, "Smart Attendance");
     lcd_print_centered(1, "System");
     lcd_print_centered(2, "By");
-    lcd_print_centered(3, "2016/8237");
+    lcd_print_centered(3, "20201765");
 }
 
 static const char* wifi_rssi_to_bars(int rssi) {
@@ -406,7 +391,7 @@ static void show_default_display(void) {
 
     // Line 4: Subtitle with device ID
     // snprintf(line, sizeof(line), "Dev: %s", device_id_get());
-    lcd_print_centered(3, "FUNNAB");
+    lcd_print_centered(3, "FUNAAB");
 }
 
 /* ==================== RTC HELPER (PRD Section 16) ==================== */

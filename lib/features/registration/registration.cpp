@@ -11,6 +11,7 @@
 #include "sync/sync.h"
 #include <Arduino.h>
 #include <string.h>
+#include <tuple>
 
 #define LCD_DISPLAY_DELAY_MS 1500
 
@@ -31,9 +32,12 @@ void registration_process(void) {
         lcd_clear();
         lcd_print_centered(0, "Saving...");
 
-        int sync_result = sync_check_card(pending_card_id, device_id_get());
+        auto [status, parent_phone, matric_no, course_code] = sync_check_card(pending_card_id, device_id_get());
 
-        if (sync_result == -1) {
+        Serial.print("Register Parent Phone Number: ");
+        Serial.println(parent_phone.c_str());
+
+        if (status == -1) {
             lcd_print_centered(1, "Err Occurred!");
             buzzer_error();
             delay(LCD_DISPLAY_DELAY_MS);
@@ -42,7 +46,7 @@ void registration_process(void) {
             registration_cancel();
             system_set_mode(MODE_ATTENDANCE);
             return;
-        } else if (sync_result == 0) {
+        } else if (status == 0) {
             lcd_print_centered(1, "NOT REGISTERED!");
             lcd_print_centered(2, "ON DATABASE");
             buzzer_error();
@@ -55,10 +59,12 @@ void registration_process(void) {
         }
         
         // Save to CSV
-        if (csv_utils_register_card(pending_card_id)) {
+        if (csv_utils_register_card(pending_card_id, parent_phone.c_str(), matric_no.c_str(), course_code.c_str())) {
             led_set(YELLOW_LED, true);
             lcd_print_centered(1, "Card Registered!");
             buzzer_success();
+
+            // sync_verify_card(pending_card_id, device_id_get());
             
             // Clear pending
             has_pending_card = false;

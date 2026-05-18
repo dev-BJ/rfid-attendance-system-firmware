@@ -82,6 +82,18 @@ bool sdcard_mkdir(const char* path) {
     return result;
 }
 
+bool sdcard_rename(const char* pathFrom, const char* pathTo) {
+    sdcard_select();
+    if (!mounted) {
+        sdcard_deselect();
+        return false;
+    }
+    bool result = SD.rename(pathFrom, pathTo);
+    sdcard_deselect();
+
+    return result;
+}
+
 size_t sdcard_get_free_space(void) {
     // Simplified - returns 0 if not available
     return 0;

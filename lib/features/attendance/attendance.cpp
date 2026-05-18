@@ -11,7 +11,7 @@
 #include "sdcard/sdcard.h"
 #include "time_utils/time_utils.h"
 #include <Arduino.h>
-#include <string.h>
+// #include <string.h>
 
 #define DUPLICATE_CHECK_HOURS 24
 #define LCD_DISPLAY_DELAY_MS 1500
@@ -21,9 +21,11 @@ bool card_being_processed = false;
 static bool attendance_cache_pending(const char *card_id, const char *date, const char *time)
 {
 
-    if (!sdcard_exists(FILE_PENDING_ATTENDANCE)) {
+    if (!sdcard_exists(FILE_PENDING_ATTENDANCE))
+    {
         File file = sdcard_open(FILE_PENDING_ATTENDANCE, FILE_WRITE);
-        if (file) {
+        if (file)
+        {
             file.println("card_id,date,time,device_id");
             file.close();
             Serial.println("Created attendance_pending.csv");
@@ -66,7 +68,7 @@ static bool attendance_sync_pending(void)
     File pending = sdcard_open(FILE_PENDING_ATTENDANCE, FILE_READ);
     if (!pending)
     {
-        // Serial.println("Pending attendance exists");
+        // Serial.println("Cannot open pending attendance");
         return false;
     }
 
@@ -77,6 +79,8 @@ static bool attendance_sync_pending(void)
         return false;
     }
 
+    // Serial.println("Syncing pending attendance...");
+
     temp.println("card_id,date,time,device_id");
     pending.readStringUntil('\n');
 
@@ -84,31 +88,75 @@ static bool attendance_sync_pending(void)
 
     while (pending.available())
     {
-        String line = pending.readStringUntil('\n');
-        line.trim();
-        if (line.length() == 0)
+        char line[128];
+        size_t len = pending.readBytesUntil('\n', line, sizeof(line) - 1);
+        line[len] = '\0';
+
+        // If line was longer than buffer, discard the rest of that line.
+        if (len == sizeof(line) - 1 && pending.peek() != '\n' && pending.peek() != -1)
+        {
+            while (pending.available())
+            {
+                int c = pending.read();
+                if (c == '\n' || c == -1)
+                    break;
+            }
+        }
+
+        // Trim trailing CR/space/tab
+        while (len > 0 && (line[len - 1] == '\r' || line[len - 1] == ' ' || line[len - 1] == '\t'))
+        {
+            line[--len] = '\0';
+        }
+
+        // Skip leading spaces/tabs
+        char *start = line;
+        while (*start == ' ' || *start == '\t')
+            start++;
+
+        if (*start == '\0')
         {
             continue;
         }
 
-        int first_comma = line.indexOf(',');
-        int second_comma = line.indexOf(',', first_comma + 1);
-        int third_comma = line.indexOf(',', second_comma + 1);
+        char *c1 = strchr(start, ',');
+        char *c2 = c1 ? strchr(c1 + 1, ',') : nullptr;
+        char *c3 = c2 ? strchr(c2 + 1, ',') : nullptr;
 
-        if (first_comma <= 0 || second_comma <= first_comma || third_comma <= second_comma)
+        if (!c1 || !c2 || !c3 || c1 == start || c2 <= c1 + 1 || c3 <= c2 + 1)
         {
-            temp.println(line);
+            temp.println(start);
             all_synced = false;
             continue;
         }
 
-        String card_id = line.substring(0, first_comma);
-        String date = line.substring(first_comma + 1, second_comma);
-        String time = line.substring(second_comma + 1, third_comma);
+        char card_id[32];
+        char date[16];
+        char time[16];
 
-        if (!sync_send_attendance(card_id.c_str(), date.c_str(), time.c_str()))
+        size_t card_len = (size_t)(c1 - start);
+        size_t date_len = (size_t)(c2 - (c1 + 1));
+        size_t time_len = (size_t)(c3 - (c2 + 1));
+
+        if (card_len >= sizeof(card_id) || date_len >= sizeof(date) || time_len >= sizeof(time))
         {
-            temp.println(line);
+            temp.println(start);
+            all_synced = false;
+            continue;
+        }
+
+        memcpy(card_id, start, card_len);
+        card_id[card_len] = '\0';
+
+        memcpy(date, c1 + 1, date_len);
+        date[date_len] = '\0';
+
+        memcpy(time, c2 + 1, time_len);
+        time[time_len] = '\0';
+
+        if (!sync_send_attendance(card_id, date, time))
+        {
+            temp.println(start);
             all_synced = false;
         }
     }
@@ -116,10 +164,10 @@ static bool attendance_sync_pending(void)
     pending.close();
     temp.close();
 
-    if (all_synced) {
+    if (all_synced)
+    {
         sdcard_remove(FILE_PENDING_ATTENDANCE);
         sdcard_remove("/attendance_pending.tmp");
-        Serial.println("Deleted pending attendance - NO MORE CONTENT");
         return true;
     }
 
@@ -128,6 +176,14 @@ static bool attendance_sync_pending(void)
         sdcard_remove("/attendance_pending.tmp");
         return true;
     }
+
+    // replace original pending with remaining unsynced rows
+    // sdcard_remove(FILE_PENDING_ATTENDANCE);
+    // if (!sdcard_rename("/attendance_pending.tmp", FILE_PENDING_ATTENDANCE))
+    // {
+    //     // fallback copy if rename unsupported on your FS wrapper
+    //     return false;
+    // }
 
     // File remaining = sdcard_open("/attendance_pending.tmp", FILE_READ);
     // if (!remaining)
@@ -173,7 +229,7 @@ void attendance_init(void)
 {
     // Initialization if needed
     // select_rfid();  // Ensure RFID is selected by default
-    xTaskCreatePinnedToCore(attendance_sync_task, "AttendanceSync", 4096, NULL, 5, NULL, 1);
+    xTaskCreatePinnedToCore(attendance_sync_task, "AttendanceSync", 8192, NULL, 5, NULL, 1);
 }
 
 void attendance_process(void)
@@ -255,8 +311,13 @@ void attendance_process(void)
         lcd_print_centered(1, card_id);
 
         char time_str[16];
+        char date_str[16];
         snprintf(time_str, sizeof(time_str), "%02d:%02d:%02d", dt.hour, dt.minute, dt.second);
+        snprintf(date_str, sizeof(date_str), "%04d-%02d-%02d", dt.year, dt.month, dt.day);
         lcd_print_centered(2, time_str);
+
+        auto [parent_phone, matric_no, course_code] = csv_utils_fetch_id_data(card_id);
+        sync_send_sms(parent_phone, "Attendance Alert: " + matric_no + " attended " + course_code + " on " + date_str + " at " + time_str);
 
         led_set(YELLOW_LED, true);
         buzzer_success();

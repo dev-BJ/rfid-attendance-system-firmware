@@ -9,7 +9,7 @@ void csv_utils_init_files(void) {
     if (!sdcard_exists(FILE_REGISTERED_CARDS)) {
         File file = sdcard_open(FILE_REGISTERED_CARDS, FILE_WRITE);
         if (file) {
-            file.println("card_id,registration_time");
+            file.println("card_id,parent_phone,matric_no,course_code,registration_time");
             file.close();
             Serial.println("Created registered_cards.csv");
         }
@@ -78,9 +78,44 @@ bool csv_utils_is_card_registered(const char* card_id) {
     return false;
 }
 
-bool csv_utils_register_card(const char* card_id) {
+std::tuple<std::string, std::string, std::string> csv_utils_fetch_id_data(const char* card_id) {
+    File file = sdcard_open(FILE_REGISTERED_CARDS, FILE_READ);
+    if (!file) return {"", "", ""};
+    
+    // Skip header
+    file.readStringUntil('\n');
+    
+    while (file.available()) {
+        String line = file.readStringUntil('\n');
+        if (line.length() == 0) continue;
+        
+        int comma = line.indexOf(',');
+        int secondComma = line.indexOf(',', comma + 1);
+        int thirdComma = line.indexOf(',', secondComma + 1);
+        int fourthComma = line.indexOf(',', thirdComma + 1);
+
+        if (comma > 0) {
+            String registered_id = line.substring(0, comma);
+            registered_id.trim();
+            if (registered_id.equalsIgnoreCase(card_id)) {
+                file.close();
+                std::string parent_phone = line.substring(comma + 1, secondComma).c_str();
+                std::string matric_no = line.substring(secondComma + 1, thirdComma).c_str();
+                std::string course_code = line.substring(thirdComma + 1, fourthComma).c_str();
+                return {parent_phone, matric_no, course_code};
+            }
+        }
+    }
+    
+    file.close();
+    return {"", "", ""};
+}
+
+bool csv_utils_register_card(const char* card_id, const char* parent_phone, const char* matric_no, const char* course_code) {
     // Check if already registered
-    if (csv_utils_is_card_registered(card_id)) {
+    bool is_registered = csv_utils_is_card_registered(card_id);
+    
+    if (is_registered) {
         return true;
     }
     
@@ -96,6 +131,12 @@ bool csv_utils_register_card(const char* card_id) {
              dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second);
     
     file.print(card_id);
+    file.print(",");
+    file.print(parent_phone);
+    file.print(",");
+    file.print(matric_no);
+    file.print(",");
+    file.print(course_code);
     file.print(",");
     file.println(timestamp);
     file.close();
